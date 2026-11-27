@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>屏幕捕获悬浮窗口</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html, body {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+/* 底层屏幕捕获视频 */
+#screenVideo {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  object-fit: cover;
+}
+/* 可拖拽标题栏，无按钮无文字 */
+.drag-title-bar {
+  height: 38px;
+  background: rgba(36, 36, 36, 0.7);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  gap: 12px;
+  -webkit-app-region: drag;
+}
+/* 隐藏全部控件、文字元素 */
+.win-ctrl-btn, .title-text, .upload-box, .wrap, .tip {
+  display: none !important;
+}
+.main-content {
+  flex: 1;
+}
+</style>
+</head>
+<body>
+<!-- 实时屏幕捕获背景 -->
+<video id="screenVideo" autoplay muted playsinline></video>
+
+<!-- 拖拽标题栏 -->
+<div class="drag-title-bar">
+  <button class="win-ctrl-btn btn-fullscreen" id="fullBtn"></button>
+  <span class="title-text"></span>
+</div>
+
+<div class="main-content"></div>
+
+<script>
+let screenStream = null;
+const video = document.getElementById('screenVideo');
+
+// 启动屏幕捕获
+async function initScreenCapture() {
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: false
+    });
+    video.srcObject = screenStream;
+    // 捕获窗口关闭时自动释放
+    screenStream.getVideoTracks()[0].addEventListener('ended', () => {
+      stopCapture();
+    });
+  } catch (err) {
+    console.error('屏幕捕获失败：', err);
+    alert('请授予屏幕录制权限才能显示桌面背景');
+  }
+}
+
+// 停止捕获
+function stopCapture() {
+  if (screenStream) {
+    screenStream.getTracks().forEach(track => track.stop());
+    screenStream = null;
+  }
+  video.srcObject = null;
+}
+
+// 页面加载启动捕获
+window.addEventListener('load', initScreenCapture);
+
+// 页面关闭释放资源
+window.addEventListener('beforeunload', stopCapture);
+
+// 隐藏的全屏按钮（保留代码不报错）
+const fullBtn = document.getElementById('fullBtn');
+fullBtn.onclick = async () => {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+  } else {
+    await document.documentElement.requestFullscreen();
+  }
+};
+</script>
+</body>
+</html>
