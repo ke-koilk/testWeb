@@ -1,5 +1,5 @@
 <!-- 小湘的圣诞树 -->
-<!--编辑时间&版本(2026.12.13/v0.0.3)-->
+<!--编辑时间&版本(2026.12.13/v0.0.4)-->
 <!--by 你别对不起-->
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -9,15 +9,17 @@
 <title>小湘的圣诞树</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; overflow: hidden; background: #02040a; }
+  html, body {
+    height: 100%; overflow: hidden; background: #02040a;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
 
   /* 玻璃 */
   :root {
-    --glass-tint: rgba(18, 28, 46, .55);          /* 玻璃主底色 */
-    --glass-sheen: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03) 42%, rgba(255,255,255,0) 72%);
-    --glass-border: rgba(255, 255, 255, .14);
-    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .16);
-    --glass-blur: blur(24px) saturate(180%);
+    --glass-tint: rgba(20, 22, 28, .40);          /* 玻璃底色：中性深灰，纯扁平无高光 */
+    --glass-border: rgba(255, 255, 255, .18);
+    --glass-blur: blur(40px) saturate(150%);
   }
   canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   canvas.dragging { cursor: grabbing; }
@@ -41,7 +43,7 @@
   }
   .c-btn {
     right: 16px;
-    font: 30px/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font: 24px/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
   .mode-btn {
     right: 72px;
@@ -67,14 +69,13 @@
   .panel {
     position: fixed; top: 50%; right: 22px; z-index: 10;
     width: 252px; padding: 20px 18px 16px;
-    background: var(--glass-sheen), var(--glass-tint);
+    background: var(--glass-tint);
     border: 1px solid var(--glass-border);
     border-radius: 20px;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, .42), 0 2px 10px rgba(0, 0, 0, .24), var(--glass-highlight);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     color: #dce9fb;
-    font: 12px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     opacity: 0; visibility: hidden; pointer-events: none;
     transform: translate(16px, -50%);
     transition: opacity .25s ease, transform .25s ease, visibility .25s;
@@ -88,7 +89,6 @@
     width: 34px; height: 30px; padding: 0; flex: none;
     border: 1px solid rgba(255, 255, 255, .2); border-radius: 9px;
     background: rgba(255, 255, 255, .06);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
     cursor: pointer;
   }
   .rgbrow input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
@@ -98,23 +98,44 @@
     width: 38px; height: 26px; padding: 0 3px; border-radius: 7px;
     border: 1px solid rgba(255, 255, 255, .16);
     background: rgba(255, 255, 255, .08);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
     color: #e4efff; font: 11px/1 inherit; text-align: center; outline: none;
     -moz-appearance: textfield;
+    -webkit-user-select: text; user-select: text;
     transition: border-color .2s ease, background .2s ease;
   }
   .ch input::-webkit-outer-spin-button,
   .ch input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .ch input:focus {
     border-color: rgba(126, 200, 255, .65); background: rgba(255, 255, 255, .14);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 0 3px rgba(126, 200, 255, .14);
   }
   .panel .foot { font-size: 11px; color: rgba(150, 185, 225, .45); letter-spacing: .1em; }
+  .auto-row { display: flex; justify-content: center; }
+  .auto-btn {
+    width: 100%; height: 34px; border-radius: 10px; cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, .18);
+    background: rgba(255, 255, 255, .07);
+    color: rgba(200, 225, 255, .85);
+    font: 600 12px/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    letter-spacing: .22em;
+    transition: border-color .2s ease, background .2s ease, color .2s ease;
+  }
+  .auto-btn:hover { border-color: rgba(126, 200, 255, .6); color: #eaf3ff; }
+  .auto-btn.on {
+    background: linear-gradient(90deg, #ff6b6b, #ffd166, #06d6a0, #4cc9f0, #b5179e, #ff6b6b);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: hand-flow 2.8s linear infinite;
+    border-color: rgba(255, 255, 255, .35);
+  }
+  #autoVideo { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 
   /* 针对垃圾浏览器的方案-提高底色不透明度保证可读性 */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .panel {
-      background: rgba(12, 20, 36, .92);
+      background: rgba(14, 16, 22, .88);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
@@ -124,6 +145,7 @@
 <body>
 <canvas id="c"></canvas>
 <video id="handVideo" playsinline muted></video>
+<video id="autoVideo" playsinline muted></video>
 <div class="hint"></div>
 <button type="button" class="mode-btn hand-btn" id="handBtn" aria-label="开启摄像头手势识别" aria-pressed="false">Photo</button>
 <button type="button" class="mode-btn" id="modeBtn" aria-label="模式切换">XwX</button>
@@ -156,6 +178,9 @@
       <label class="ch">G<input type="number" id="bgG" min="0" max="255" step="1" value="13"></label>
       <label class="ch">B<input type="number" id="bgB" min="0" max="255" step="1" value="30"></label>
     </div>
+  </div>
+  <div class="row auto-row">
+    <button type="button" id="autoBtn" class="auto-btn" aria-pressed="false" aria-label="实时自适应调色">AUTO</button>
   </div>
   <div class="foot">OvO</div>
 </div>
@@ -1152,6 +1177,165 @@
   });
   window.addEventListener('pagehide', function () {
     if (handState !== 'off') stopHand();
+    if (autoOn) stopAutoColor();
+  });
+
+  /* 实时自适应调色：摄像头采集环境色 → 平滑映射到树体 / 文字 / 背景 */
+  var autoBtn = document.getElementById('autoBtn');
+  var autoVideo = document.getElementById('autoVideo');
+  var autoCanvas = document.createElement('canvas');
+  var autoCtx = autoCanvas.getContext('2d', { willReadFrequently: true });
+  autoCanvas.width = 48; autoCanvas.height = 36;
+  var autoOn = false;
+  var autoStream = null;
+  var autoStreamStarting = false;
+  var autoTimer = 0;
+  var autoSession = 0;
+  var autoSmoothed = null;                 // 平滑后的环境色 [r,g,b]
+  var autoTargets = { tree: null, text: null, bg: null };
+
+  function mixf(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+
+  /* 由环境色派生一套协调的三色：树体主色、文字点缀色、深色背景 */
+  function derivePaletteFromAmbient(amb) {
+    var hsl = rgb2hsl(amb);
+    var h = hsl[0], s = hsl[1], l = hsl[2];
+    var tree = hsl2rgb(h, Math.max(s, 0.5), clamp(l, 0.4, 0.56));
+    var text = hsl2rgb((h + 45) % 360, Math.max(s + 0.12, 0.7), clamp(l + 0.14, 0.56, 0.7));
+    var bg = hsl2rgb(h, clamp(s * 0.7, 0.2, 0.5), 0.085);
+    return { tree: tree, text: text, bg: bg };
+  }
+
+  /* 优先复用手势识别已在播放的视频，避免重复打开摄像头 */
+  function autoSourceVideo() {
+    if (handState === 'on' && handVideo.readyState >= 2) {
+      if (autoStream) releaseAutoStream();
+      return handVideo;
+    }
+    if (autoOn && !autoStream && !autoStreamStarting) openAutoStream();
+    return autoVideo;
+  }
+
+  function releaseAutoStream() {
+    if (autoStream) {
+      autoStream.getTracks().forEach(function (t) { t.stop(); });
+      autoStream = null;
+    }
+    if (autoVideo.srcObject) { autoVideo.pause(); autoVideo.srcObject = null; }
+  }
+
+  function openAutoStream() {
+    if (autoStreamStarting || autoStream) return;
+    autoStreamStarting = true;
+    var session = autoSession;
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+      audio: false
+    }).then(function (stream) {
+      if (session !== autoSession || !autoOn || handState === 'on') {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        autoStreamStarting = false;
+        return;
+      }
+      autoStream = stream;
+      autoVideo.srcObject = stream;
+      return autoVideo.play().then(function () { autoStreamStarting = false; });
+    }).catch(function (err) {
+      autoStreamStarting = false;
+      if (!autoOn || session !== autoSession) return;
+      console.error('[AUTO] 摄像头打开失败:', err);
+      var msg = 'AUTO 无法读取摄像头';
+      if (err && err.name === 'NotAllowedError') msg = '摄像头权限被拒绝，AUTO 已关闭';
+      else if (err && err.name === 'NotFoundError') msg = '未检测到可用摄像头';
+      else if (err && err.name === 'NotReadableError') msg = '摄像头被占用，AUTO 无法启动';
+      stopAutoColor();
+      showHint(msg, true);
+    });
+  }
+
+  function sampleAmbient(src) {
+    try {
+      autoCtx.drawImage(src, 0, 0, autoCanvas.width, autoCanvas.height);
+    } catch (e) { return null; }
+    var data;
+    try { data = autoCtx.getImageData(0, 0, autoCanvas.width, autoCanvas.height).data; }
+    catch (e) { return null; }
+    var r = 0, g = 0, b = 0, n = 0;
+    for (var i = 0; i < data.length; i += 4) {
+      var R = data[i], G = data[i + 1], B = data[i + 2];
+      var mx = R > G ? (R > B ? R : B) : (G > B ? G : B);
+      var mn = R < G ? (R < B ? R : B) : (G < B ? G : B);
+      if (mx < 14) continue;                        // 过暗像素
+      if (mx > 246 && (mx - mn) < 14) continue;     // 过白/过灰像素
+      r += R; g += G; b += B; n++;
+    }
+    if (n < 8) return null;
+    return [r / n, g / n, b / n];
+  }
+
+  function syncColorUI() {
+    treePicker.value = rgb2hex(treeRGB);
+    textPicker.value = rgb2hex(textRGB);
+    bgPicker.value = rgb2hex(bgRGB);
+    writeNums(treeNum, [clamp255(treeRGB[0]), clamp255(treeRGB[1]), clamp255(treeRGB[2])]);
+    writeNums(textNum, [clamp255(textRGB[0]), clamp255(textRGB[1]), clamp255(textRGB[2])]);
+    writeNums(bgNum, [clamp255(bgRGB[0]), clamp255(bgRGB[1]), clamp255(bgRGB[2])]);
+  }
+
+  function autoTick() {
+    var src = autoSourceVideo();
+    if (!src || src.readyState < 2) return;
+    var amb = sampleAmbient(src);
+    if (amb) {
+      autoSmoothed = autoSmoothed ? mixf(autoSmoothed, amb, 0.3) : amb.slice();
+      autoTargets = derivePaletteFromAmbient(autoSmoothed);
+    }
+    if (!autoTargets.tree) return;
+    // 限制精灵缓存体积，避免长时间运行渐变配色导致显存无限增长
+    if (spriteCache.size > 500) spriteCache.clear();
+    treeRGB = mixRGB(treeRGB, autoTargets.tree, 0.32);
+    textRGB = mixRGB(textRGB, autoTargets.text, 0.32);
+    bgRGB = mixRGB(bgRGB, autoTargets.bg, 0.32);
+    syncColorUI();
+    applyTreeColors();
+    applyTextColors();
+    buildBgGradient();
+    saveColors();
+  }
+
+  function startAutoColor() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showHint('不可用', true);
+      return;
+    }
+    autoSession++;
+    autoOn = true;
+    autoSmoothed = null;
+    autoTargets = { tree: null, text: null, bg: null };
+    autoBtn.classList.add('on');
+    autoBtn.setAttribute('aria-pressed', 'true');
+    if (autoTimer) window.clearInterval(autoTimer);
+    autoTimer = window.setInterval(autoTick, 280);
+    showHint('AutoColor');
+    if (handState !== 'on') openAutoStream();
+  }
+
+  function stopAutoColor() {
+    autoSession++;
+    autoOn = false;
+    if (autoTimer) { window.clearInterval(autoTimer); autoTimer = 0; }
+    releaseAutoStream();
+    autoStreamStarting = false;
+    autoSmoothed = null;
+    autoBtn.classList.remove('on');
+    autoBtn.setAttribute('aria-pressed', 'false');
+  }
+
+  autoBtn.addEventListener('click', function () {
+    if (autoOn) { stopAutoColor(); showHint('AutoColor已停止', true); }
+    else { startAutoColor(); }
   });
 
   /* 交互 */
