@@ -1,4 +1,6 @@
 <!-- 小湘的圣诞树 -->
+<!--编辑时间&版本(2026.12.13/v0.0.3)-->
+<!--by 你别对不起-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -9,7 +11,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; overflow: hidden; background: #02040a; }
 
-  /* iOS 18 深色毛玻璃材质参数 */
+  /* 玻璃 */
   :root {
     --glass-tint: rgba(18, 28, 46, .55);          /* 玻璃主底色 */
     --glass-sheen: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03) 42%, rgba(255,255,255,0) 72%);
@@ -46,6 +48,22 @@
     font: 14px/1 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     letter-spacing: .5px; white-space: nowrap;
   }
+  .hand-btn { right: 128px; }
+  .hand-btn.active {
+    background: linear-gradient(90deg, #ff6b6b, #ffd166, #06d6a0, #4cc9f0, #b5179e, #ff6b6b);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    animation: hand-flow 2.8s linear infinite;
+    filter: drop-shadow(0 0 9px rgba(130, 200, 255, .6));
+  }
+  @keyframes hand-flow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 300% 50%; }
+  }
+  #handVideo { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
   .panel {
     position: fixed; top: 50%; right: 22px; z-index: 10;
     width: 252px; padding: 20px 18px 16px;
@@ -93,7 +111,7 @@
   }
   .panel .foot { font-size: 11px; color: rgba(150, 185, 225, .45); letter-spacing: .1em; }
 
-  /* 不支持毛玻璃的浏览器：提高底色不透明度保证可读性 */
+  /* 针对垃圾浏览器的方案-提高底色不透明度保证可读性 */
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .panel {
       background: rgba(12, 20, 36, .92);
@@ -105,7 +123,9 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="hint"> </div>
+<video id="handVideo" playsinline muted></video>
+<div class="hint"></div>
+<button type="button" class="mode-btn hand-btn" id="handBtn" aria-label="开启摄像头手势识别" aria-pressed="false">Photo</button>
 <button type="button" class="mode-btn" id="modeBtn" aria-label="模式切换">XwX</button>
 <button type="button" class="c-btn" id="cBtn" aria-label="调色盘">c</button>
 <div class="panel" id="panel">
@@ -370,6 +390,42 @@
     addPoint(tm, rnd(0, Math.PI * 2), rnd(1.0, 1.06), rnd(-6, 6), 'orn', (Math.random() * theme.orn.length) | 0, rnd(3.2, 5.6), rnd(0.75, 1.0));
   }
 
+  /* 单位球坐标在 resize 中映射为全屏三维空间 */
+  for (var cp = 0; cp < parts.length; cp++) {
+    var cloudPart = parts[cp];
+    var cloudAngle = rnd(0, Math.PI * 2);
+    var cloudUp = rnd(-1, 1);
+    var cloudRadius = Math.cbrt(Math.random());
+    var cloudRing = Math.sqrt(1 - cloudUp * cloudUp);
+    cloudPart.cloudX = cloudRadius * cloudRing * Math.cos(cloudAngle);
+    cloudPart.cloudY = cloudRadius * cloudUp;
+    cloudPart.cloudZ = cloudRadius * cloudRing * Math.sin(cloudAngle);
+  }
+
+  /* Photo/1.jpg、2.jpg……连续读取，首个缺失编号即结束 */
+  var cloudPhotos = [], photosReady = false, photoIndex = 0;
+  var photoFocusTarget = 0, photoFocusMix = 0, photoFocusOrigin = null;
+  function loadCloudPhoto(n) {
+    var image = new Image();
+    image.decoding = 'async';
+    image.onload = function () {
+      cloudPhotos.push({
+        image: image,
+        anchor: parts[((n - 1) * 173 + 97) % parts.length],
+        phase: n * 1.618,
+        screenX: 0, screenY: 0, screenW: 0, screenH: 0
+      });
+      loadCloudPhoto(n + 1);
+    };
+    image.onerror = function () {
+      image.onload = image.onerror = null;
+      photosReady = true;
+      updateGestureHint();
+    };
+    image.src = 'Photo/' + n + '.jpg';
+  }
+  loadCloudPhoto(1);
+
   /* 树体配色 */
   function applyTreeColors() {
     theme = buildTreePalette(treeRGB);
@@ -571,6 +627,7 @@
 
   /* 状态 */
   var W = 0, H = 0, DPR = 1, cx = 0, cy = 0, fit = 1, bgGrad = null;
+  var cloudRX = 1, cloudRY = 1, cloudRZ = 1, cloudOffsetY = 0;
   var rotY = 0, velY = 0, tiltX = 0.06;
   var time = 0, last = 0;
   var dragging = false, px = 0, py = 0;
@@ -588,6 +645,10 @@
     fit = clamp(Math.min(W / 640, H / 790), 0.42, 1.25);
     cx = W / 2;
     cy = H / 2 + 28 * fit;
+    cloudRX = W * 0.55 / fit;
+    cloudRY = H * 0.55 / fit;
+    cloudRZ = Math.min(460, Math.min(W, H) * 0.55 / fit);
+    cloudOffsetY = (H / 2 - cy) / fit;
 
     buildBgGradient();
   }
@@ -735,6 +796,364 @@
     setMode(mode === 'drag' ? 'firework' : 'drag');
   });
 
+  /* 摄像头手势：张开手掌变成粒子云，握拳还原 */
+  var handBtn = document.getElementById('handBtn');
+  var handVideo = document.getElementById('handVideo');
+  var hint = document.querySelector('.hint');
+  var handState = 'off'; // off | starting | on
+  var handSession = 0;
+  var handStream = null;
+  var handLandmarker = null;
+  var handFrameHandle = 0;
+  var handFrameKind = '';
+  var handLastDetect = 0;
+  var handOpenFrames = 0, handFistFrames = 0;
+  var handPinchFrames = 0, handPinchReleaseFrames = 0, handPinchReady = true;
+  var rollBase = null, rollDirection = 0, rollFrames = 0;
+  var rollLocked = false, rollNeutralFrames = 0;
+  var cloudTarget = 0, cloudMix = 0;
+  var hintTimer = 0;
+
+  function showHint(text, transient) {
+    window.clearTimeout(hintTimer);
+    hint.textContent = text;
+    if (transient && text) {
+      hintTimer = window.setTimeout(function () { hint.textContent = ''; }, 5000);
+    }
+  }
+
+  function updateHandButton() {
+    var active = handState === 'on';
+    handBtn.classList.toggle('active', active);
+    handBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    handBtn.textContent = handState === 'starting' ? 'X' : 'Photo';
+    handBtn.setAttribute('aria-label', handState === 'off' ? '开启摄像头手势识别' : '关闭摄像头手势识别');
+  }
+
+  function cancelHandLoop() {
+    if (!handFrameHandle) return;
+    if (handFrameKind === 'video' && handVideo.cancelVideoFrameCallback) {
+      handVideo.cancelVideoFrameCallback(handFrameHandle);
+    } else {
+      cancelAnimationFrame(handFrameHandle);
+    }
+    handFrameHandle = 0;
+  }
+
+  function releaseLocalHand(stream, landmarker) {
+    if (landmarker) {
+      try { landmarker.close(); } catch (err) {}
+    }
+    if (stream) {
+      stream.getTracks().forEach(function (track) { track.stop(); });
+    }
+    if (handVideo.srcObject === stream) {
+      handVideo.pause();
+      handVideo.srcObject = null;
+    }
+  }
+
+  function stopHand() {
+    handSession++;
+    handState = 'off';
+    cancelHandLoop();
+    releaseLocalHand(handStream, handLandmarker);
+    handStream = null;
+    handLandmarker = null;
+    handOpenFrames = handFistFrames = 0;
+    resetPhotoGestureState();
+    cloudTarget = 0;
+    photoFocusTarget = 0; photoFocusOrigin = null;
+    updateHandButton();
+  }
+
+  function handDistance(a, b) {
+    var dx = a.x - b.x, dy = a.y - b.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function resetWrist() {
+    rollBase = null;
+    rollDirection = rollFrames = rollNeutralFrames = 0;
+    rollLocked = false;
+  }
+
+  function resetPhotoGestureState() {
+    handPinchFrames = handPinchReleaseFrames = 0;
+    handPinchReady = true;
+    resetWrist();
+  }
+
+  function updateGestureHint() {
+    if (handState !== 'on') return;
+    if (photoFocusTarget) {
+      showHint('再次捏合以返回粒子状态  握拳还原圣诞树');
+    } else if (cloudTarget) {
+      if (!photosReady) showHint('正在读取 Photo 照片…');
+      else if (!cloudPhotos.length) showHint('未找到 Photo');
+      else showHint('轻转手腕挑选照片  捏合查看  握拳还原');
+    } else {
+      showHint('请张开手掌');
+    }
+  }
+
+  function setCloudTarget(next) {
+    if (cloudTarget === next) return;
+    cloudTarget = next;
+    resetWrist();
+    if (!next) {
+      photoFocusTarget = 0;
+      photoFocusOrigin = null;
+    }
+    updateGestureHint();
+  }
+
+  function selectCloudPhoto(direction) {
+    if (!cloudPhotos.length) return;
+    photoIndex = (photoIndex + direction + cloudPhotos.length) % cloudPhotos.length;
+    showHint('照片 ' + (photoIndex + 1) + ' / ' + cloudPhotos.length + ' · 捏合放大 · 转腕切换');
+  }
+
+  function updateWristSelection(lm) {
+    if (!cloudPhotos.length || photoFocusTarget || cloudMix < 0.75 || !handPinchReady) {
+      resetWrist();
+      return;
+    }
+    var roll = Math.atan2(lm[5].y - lm[17].y, lm[5].x - lm[17].x);
+    if (rollBase === null) {
+      rollBase = roll;
+      rollDirection = rollFrames = rollNeutralFrames = 0;
+      rollLocked = false;
+      return;
+    }
+    var delta = Math.atan2(Math.sin(roll - rollBase), Math.cos(roll - rollBase));
+    if (rollLocked) {
+      if (Math.abs(delta) < 0.14) {
+        rollNeutralFrames++;
+        if (rollNeutralFrames >= 2) {
+          rollLocked = false;
+          rollBase = roll;
+          rollNeutralFrames = 0;
+        }
+      } else {
+        rollNeutralFrames = 0;
+      }
+      return;
+    }
+    var direction = Math.abs(delta) > 0.38 ? (delta > 0 ? 1 : -1) : 0;
+    if (!direction) {
+      rollDirection = rollFrames = 0;
+      return;
+    }
+    if (direction === rollDirection) rollFrames++;
+    else { rollDirection = direction; rollFrames = 1; }
+    if (rollFrames >= 2) {
+      selectCloudPhoto(direction);
+      rollLocked = true;
+      rollDirection = rollFrames = 0;
+    }
+  }
+
+  function readGesture(result) {
+    var lm = result.landmarks && result.landmarks[0];
+    if (!lm) {
+      handOpenFrames = handFistFrames = handPinchFrames = handPinchReleaseFrames = 0;
+      resetWrist();
+      return;
+    }
+    var wrist = lm[0];
+    var mcps = [5, 9, 13, 17];
+    var pips = [6, 10, 14, 18];
+    var tips = [8, 12, 16, 20];
+    var extended = 0;
+    for (var i = 0; i < 4; i++) {
+      var tipDistance = handDistance(wrist, lm[tips[i]]);
+      if (tipDistance > handDistance(wrist, lm[pips[i]]) * 1.12 &&
+          tipDistance > handDistance(wrist, lm[mcps[i]]) * 1.25) extended++;
+    }
+
+    /* 握拳优先，避免把收拢的手误判为捏合 */
+    if (extended <= 1) {
+      handFistFrames++;
+      handOpenFrames = handPinchFrames = handPinchReleaseFrames = 0;
+      handPinchReady = true;
+      resetWrist();
+      if (handFistFrames >= 4) setCloudTarget(0);
+      return;
+    }
+    handFistFrames = 0;
+
+    var palmSize = Math.max(0.0001, handDistance(lm[0], lm[9]));
+    var pinchRatio = handDistance(lm[4], lm[8]) / palmSize;
+    if (cloudTarget && cloudPhotos.length && pinchRatio < 0.36) {
+      handPinchFrames++;
+      handPinchReleaseFrames = handOpenFrames = 0;
+      resetWrist();
+      if (handPinchFrames >= 3 && handPinchReady) {
+        if (photoFocusTarget) {
+          photoFocusTarget = 0;
+          photoFocusOrigin = null;
+        } else {
+          var currentPhoto = cloudPhotos[photoIndex];
+          photoFocusOrigin = {
+            screenX: currentPhoto.screenX, screenY: currentPhoto.screenY,
+            screenW: currentPhoto.screenW, screenH: currentPhoto.screenH
+          };
+          photoFocusTarget = 1;
+        }
+        handPinchReady = false;
+        updateGestureHint();
+      }
+      return;
+    }
+    handPinchFrames = 0;
+    if (pinchRatio > 0.56) {
+      handPinchReleaseFrames++;
+      if (handPinchReleaseFrames >= 2 && !handPinchReady) {
+        handPinchReady = true;
+        resetWrist();
+      }
+    } else {
+      handPinchReleaseFrames = 0;
+    }
+
+    if (extended >= 3) {
+      handOpenFrames++;
+      if (handOpenFrames >= 3) setCloudTarget(1);
+      if (cloudTarget) updateWristSelection(lm);
+    } else {
+      handOpenFrames = 0;
+      resetWrist();
+    }
+  }
+
+  function scheduleHandDetection() {
+    if (handState !== 'on' || document.hidden || handFrameHandle) return;
+    if (handVideo.requestVideoFrameCallback) {
+      handFrameKind = 'video';
+      handFrameHandle = handVideo.requestVideoFrameCallback(function () {
+        handFrameHandle = 0;
+        detectHand();
+      });
+    } else {
+      handFrameKind = 'raf';
+      handFrameHandle = requestAnimationFrame(function () {
+        handFrameHandle = 0;
+        detectHand();
+      });
+    }
+  }
+
+  function detectHand() {
+    if (handState !== 'on' || !handLandmarker) return;
+    var stamp = performance.now();
+    if (handVideo.readyState >= 2 && stamp - handLastDetect >= 40) {
+      handLastDetect = stamp;
+      try {
+        readGesture(handLandmarker.detectForVideo(handVideo, stamp));
+      } catch (err) {
+        stopHand();
+        showHint('识别模型已停止', true);
+        return;
+      }
+    }
+    scheduleHandDetection();
+  }
+
+  async function startHand() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showHint('Photo模式不可用', true);
+      return;
+    }
+    var session = ++handSession;
+    var localStream = null, localLandmarker = null;
+    handState = 'starting';
+    cloudTarget = 0;
+    photoFocusTarget = 0; photoFocusOrigin = null;
+    resetPhotoGestureState();
+    updateHandButton();
+    showHint('请授予权限/模型加载中');
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      if (session !== handSession) throw new Error('cancelled');
+      handStream = localStream;
+
+      var vision = await import('https://unpkg.com/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs');
+      if (session !== handSession) throw new Error('cancelled');
+      var fileset = await vision.FilesetResolver.forVisionTasks(
+        'https://unpkg.com/@mediapipe/tasks-vision@0.10.21/wasm'
+      );
+      if (session !== handSession) throw new Error('cancelled');
+      var modelPath = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+      function handOptions(delegate) {
+        return {
+          baseOptions: { modelAssetPath: modelPath, delegate: delegate },
+          runningMode: 'VIDEO',
+          numHands: 1
+        };
+      }
+      try {
+        localLandmarker = await vision.HandLandmarker.createFromOptions(fileset, handOptions('GPU'));
+      } catch (gpuError) {
+        if (session !== handSession) throw new Error('cancelled');
+        localLandmarker = await vision.HandLandmarker.createFromOptions(fileset, handOptions('CPU'));
+      }
+      if (session !== handSession) throw new Error('cancelled');
+
+      handVideo.srcObject = localStream;
+      await handVideo.play();
+      if (session !== handSession) throw new Error('cancelled');
+      handStream = localStream;
+      handLandmarker = localLandmarker;
+      handState = 'on';
+      handOpenFrames = handFistFrames = 0;
+      handLastDetect = 0;
+      updateHandButton();
+      updateGestureHint();
+      scheduleHandDetection();
+    } catch (err) {
+      releaseLocalHand(localStream, localLandmarker);
+      if (session !== handSession) return;
+      console.error('启动失败:', err);
+      handState = 'off';
+      handStream = null;
+      handLandmarker = null;
+      cloudTarget = 0;
+      updateHandButton();
+      var message = '模型加载或初始化失败请检查网络（详情见控制台）';
+      if (err && err.name === 'NotAllowedError') message = '摄像头权限被拒绝请允许后重试';
+      else if (err && err.name === 'NotFoundError') message = '未检测到可用摄像头';
+      else if (err && err.name === 'NotReadableError') message = '摄像头无法读取可能正被其他应用占用';
+      showHint(message, true);
+    }
+  }
+
+  handBtn.addEventListener('click', function () {
+    if (handState === 'off') {
+      startHand();
+    } else {
+      stopHand();
+      showHint('');
+    }
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (handState !== 'on') return;
+    if (document.hidden) {
+      cancelHandLoop();
+    } else {
+      handLastDetect = 0;
+      if (handVideo.paused) handVideo.play().catch(function () {});
+      scheduleHandDetection();
+    }
+  });
+  window.addEventListener('pagehide', function () {
+    if (handState !== 'off') stopHand();
+  });
+
   /* 交互 */
   canvas.addEventListener('pointerdown', function (e) {
     if (mode === 'firework' && e.button === 0) {
@@ -814,6 +1233,141 @@
     ctx.stroke();
   }
 
+  function roundedPhotoPath(x, y, w, h, radius) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, radius);
+    else ctx.rect(x, y, w, h);
+  }
+
+  /* 照片四角经过局部 3D 旋转、场景旋转和透视投影 */
+  function drawCloudPhotos(sc, D) {
+    if (!cloudPhotos.length || cloudMix <= 0.005) return;
+    var cR = Math.cos(rotY), sR = Math.sin(rotY);
+    var cT = Math.cos(tiltX), sT = Math.sin(tiltX);
+    function project(x, y, z) {
+      var x1 = x * cR - z * sR;
+      var z1 = x * sR + z * cR;
+      var y1 = y * cT - z1 * sT;
+      var z2 = y * sT + z1 * cT;
+      var persp = D / (D + z2);
+      return [cx + x1 * persp * sc, cy + y1 * persp * sc, persp, z2];
+    }
+    var ordered = cloudPhotos.slice();
+    for (var i = 0; i < ordered.length; i++) {
+      var photo = ordered[i];
+      var q = photo.anchor;
+      var qx = q.cloudX * cloudRX + Math.sin(time * q.spd + q.phase) * 14;
+      var qy = q.cloudY * cloudRY + cloudOffsetY + Math.cos(time * q.spd * 0.8 + q.phase) * 12;
+      var qz = q.cloudZ * cloudRZ + Math.sin(time * q.spd * 0.6 + q.phase) * 14;
+      var selected = i === photoIndex;
+      var ratio = photo.image.width / photo.image.height;
+      var screenBase = clamp(Math.min(W, H) * 0.13, 68, 118);
+      var worldW = screenBase / sc * (selected ? 1.08 : 1);
+      var worldH = worldW / ratio;
+      var yaw = Math.sin(time * 0.38 + photo.phase) * 0.5 + Math.sin(photo.phase) * 0.22;
+      var pitch = Math.cos(time * 0.31 + photo.phase) * 0.24;
+      var roll = Math.sin(time * 0.27 + photo.phase) * 0.08;
+      var cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+      var cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
+      var croll = Math.cos(roll), sroll = Math.sin(roll);
+      function corner(x, y) {
+        var tx = x * cyaw, tz = -x * syaw;
+        var ty = y * cpitch - tz * spitch;
+        tz = y * spitch + tz * cpitch;
+        var rx = tx * croll - ty * sroll;
+        var ry = tx * sroll + ty * croll;
+        return project(qx + rx, qy + ry, qz + tz);
+      }
+      var center = project(qx, qy, qz);
+      photo.p0 = corner(-worldW / 2, -worldH / 2);
+      photo.p1 = corner(worldW / 2, -worldH / 2);
+      photo.p2 = corner(-worldW / 2, worldH / 2);
+      photo.screenX = center[0]; photo.screenY = center[1];
+      photo.screenW = handDistance({ x: photo.p0[0], y: photo.p0[1] }, { x: photo.p1[0], y: photo.p1[1] });
+      photo.screenH = handDistance({ x: photo.p0[0], y: photo.p0[1] }, { x: photo.p2[0], y: photo.p2[1] });
+      photo.depth = center[3];
+      photo.depthLight = clamp(0.78 + (center[2] - 1) * 1.1, 0.45, 1.05);
+    }
+    ordered.sort(function (a, b) { return b.depth - a.depth; });
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    for (var j = 0; j < ordered.length; j++) {
+      var item = ordered[j];
+      var active = item === cloudPhotos[photoIndex];
+      var alpha = cloudMix * (1 - photoFocusMix) * (active ? 0.88 : 0.42) * item.depthLight;
+      var margin = Math.max(item.screenW, item.screenH);
+      if (alpha <= 0.01 || item.screenX < -margin || item.screenX > W + margin ||
+          item.screenY < -margin || item.screenY > H + margin) continue;
+      if (active) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * 0.16;
+        var glowSize = margin * 1.65;
+        ctx.drawImage(whiteStar, item.screenX - glowSize / 2, item.screenY - glowSize / 2, glowSize, glowSize);
+        ctx.restore();
+      }
+      var image = item.image, iw = image.width, ih = image.height;
+      var p0 = item.p0, p1 = item.p1, p2 = item.p2;
+      var a = (p1[0] - p0[0]) / iw, b = (p1[1] - p0[1]) / ih;
+      var c = (p2[0] - p0[0]) / iw, d = (p2[1] - p0[1]) / ih;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.transform(a, b, c, d, p0[0], p0[1]);
+      roundedPhotoPath(0, 0, iw, ih, Math.min(iw, ih) * 0.025);
+      ctx.clip();
+      ctx.drawImage(image, 0, 0);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = alpha * (active ? 0.65 : 0.18);
+      ctx.transform(a, b, c, d, p0[0], p0[1]);
+      ctx.lineWidth = Math.max(iw, ih) / 180;
+      ctx.strokeStyle = active ? '#ffffff' : '#c5dcff';
+      roundedPhotoPath(0, 0, iw, ih, Math.min(iw, ih) * 0.025);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawFocusedPhoto() {
+    if (!cloudPhotos.length || photoFocusMix <= 0.001) return;
+    var photo = cloudPhotos[photoIndex];
+    if (!photo) return;
+    var m = photoFocusMix * photoFocusMix * (3 - 2 * photoFocusMix);
+    var image = photo.image;
+    var targetScale = Math.min(W * 0.76 / image.width, H * 0.72 / image.height);
+    var targetW = image.width * targetScale, targetH = image.height * targetScale;
+    var origin = photoFocusTarget && photoFocusOrigin ? photoFocusOrigin : photo;
+    var hasOrigin = origin && origin.screenW > 0;
+    var startW = hasOrigin ? origin.screenW : targetW * 0.18;
+    var startH = hasOrigin ? origin.screenH : targetH * 0.18;
+    var startX = hasOrigin ? origin.screenX : cx, startY = hasOrigin ? origin.screenY : cy;
+    var X = startX + (cx - startX) * m;
+    var Y = startY + (cy - startY) * m;
+    var pw = startW + (targetW - startW) * m;
+    var ph = startH + (targetH - startH) * m;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.76 * m;
+    ctx.fillStyle = '#01040b';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.16 * m;
+    var glowSize = Math.max(pw, ph) * 1.35;
+    ctx.drawImage(whiteStar, X - glowSize / 2, Y - glowSize / 2, glowSize, glowSize);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = m;
+    roundedPhotoPath(X - pw / 2, Y - ph / 2, pw, ph, 10 * m);
+    ctx.clip();
+    ctx.drawImage(image, X - pw / 2, Y - ph / 2, pw, ph);
+    ctx.globalAlpha = 0.35 * m;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#ffffff';
+    roundedPhotoPath(X - pw / 2, Y - ph / 2, pw, ph, 10 * m);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /* 主循环 */
   var FLY = 1.05; // 粒子独立函数
 
@@ -823,6 +1377,8 @@
     last = now;
     time += dt;
     updateFireworks(dt);
+    cloudMix += (cloudTarget - cloudMix) * (1 - Math.exp(-dt / 0.35));
+    photoFocusMix += (photoFocusTarget - photoFocusMix) * (1 - Math.exp(-dt / 0.24));
 
     var sc = fit;
     var sceneFade = clamp(time / 0.9, 0, 1);
@@ -853,7 +1409,7 @@
 
     /* 光线漫反射逻辑 */
     var rr = 560 * sc;
-    ctx.globalAlpha = 0.22 * clamp((time - 1.2) / 1.2, 0, 1);
+    ctx.globalAlpha = 0.22 * clamp((time - 1.2) / 1.2, 0, 1) * (1 - cloudMix);
     ctx.drawImage(groundSprite, cx - rr / 2, cy + TREE_H * 0.5 * sc + 10 - rr * 0.075, rr, rr * 0.15);
 
     /* 树 */
@@ -872,9 +1428,19 @@
       var e = 1 - (1 - u) * (1 - u) * (1 - u);
       var rest = 1 - e;
 
-      var qx = q.x + q.ox * rest;
-      var qy = q.y + q.oy * rest;
-      var qz = q.z + q.oz * rest;
+      var treeX = q.x + q.ox * rest;
+      var treeY = q.y + q.oy * rest;
+      var treeZ = q.z + q.oz * rest;
+      var cloudAmount = cloudMix * e;
+      var driftX = Math.sin(time * q.spd + q.phase) * 14;
+      var driftY = Math.cos(time * q.spd * 0.8 + q.phase) * 12;
+      var driftZ = Math.sin(time * q.spd * 0.6 + q.phase) * 14;
+      var cloudX = q.cloudX * cloudRX + driftX;
+      var cloudY = q.cloudY * cloudRY + cloudOffsetY + driftY;
+      var cloudZ = q.cloudZ * cloudRZ + driftZ;
+      var qx = treeX + (cloudX - treeX) * cloudAmount;
+      var qy = treeY + (cloudY - treeY) * cloudAmount;
+      var qz = treeZ + (cloudZ - treeZ) * cloudAmount;
 
       var x1 = qx * cR - qz * sR;
       var z1 = qx * sR + qz * cR;
@@ -897,6 +1463,8 @@
       ctx.drawImage(q.spr, X - size / 2, Y - size / 2, size, size);
     }
 
+    drawCloudPhotos(sc, D);
+
     /* XwX */
     var tScale = (200 * sc) / textW;
     var tFloat = Math.sin(time * 1.15) * 5 * sc;
@@ -917,7 +1485,7 @@
       var tY = tcy + tp.y * ts + tp.oy * tr;
       if (tX < -60 || tX > W + 60 || tY < -60 || tY > H + 60) continue;
 
-      var ta = tp.alpha * te * (0.72 + 0.28 * Math.sin(time * tp.spd * 3 + tp.phase));
+      var ta = tp.alpha * te * (0.72 + 0.28 * Math.sin(time * tp.spd * 3 + tp.phase)) * (1 - cloudMix);
       if (ta <= 0.012) continue;
       var tsz = tp.size * 4.4 * sc * (0.6 + 0.4 * te);
       ctx.globalAlpha = ta > 1 ? 1 : ta;
@@ -930,7 +1498,7 @@
     starX = cx;
     starY = cy + sy0 * cT * sPersp * sc;
     starDepth = sPersp;
-    drawTopStar(starX, starY, sc * sPersp, starFade);
+    drawTopStar(starX, starY, sc * sPersp, starFade * (1 - cloudMix));
 
     /* 雪花 */
     ctx.globalAlpha = 1;
@@ -950,6 +1518,7 @@
     drawFireworks();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+    drawFocusedPhoto();
 
     requestAnimationFrame(frame);
   }
